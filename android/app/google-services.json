@@ -1,0 +1,54 @@
+{
+  "project_info": {
+    "project_number": "359428998947",
+    "project_id": "smart-car-parking-f33a1",
+    "storage_bucket": "smart-car-parking-f33a1.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:359428998947:android:2521f167a53fae7757ae96",
+        "android_client_info": {
+          "package_name": "com.example.smartcarparking"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "359428998947-24nkvl7rf1okpv4ig9lj7e6li823k7fc.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.example.smartcarparking",
+            "certificate_hash": "bd61a809307c1d163fe76114c7422ccf51984afc"
+          }
+        },
+        {
+          "client_id": "359428998947-urpas71cu2rsjkkmduocp5sc1efvhdri.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAvjz3ElGB4m9BzclB0KGKok2lMlk327mY"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "359428998947-urpas71cu2rsjkkmduocp5sc1efvhdri.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "359428998947-6ih5d92tnu98gudn96dd75ves4r79glt.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.example.smartCarParking"
+              }
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

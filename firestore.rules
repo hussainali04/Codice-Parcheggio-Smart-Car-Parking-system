@@ -1,0 +1,166 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Helper function to check if user is super admin
+    function isSuperAdmin() {
+      return exists(/databases/$(database)/documents/super_admin/$(request.auth.uid));
+    }
+    
+    // Helper function to check if email is blocked
+    function isEmailBlocked(email) {
+      return exists(/databases/$(database)/documents/blocked_emails/$(email));
+    }
+    
+    // Helper function to check if user is authenticated
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+    
+    // Helper function to check if user owns the document
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+    
+    // Super Admin collection - users can read their own document to check status, super admins can read all
+    match /super_admin/{adminId} {
+      // Allow users to read their own document (for login check) - THIS FIXES GOOGLE SIGN-IN
+      allow read: if isAuthenticated() && request.auth.uid == adminId;
+      // Super admins can read all
+      allow read: if isSuperAdmin();
+      // Allow super admins to update their own profile
+      allow update: if isAuthenticated() && request.auth.uid == adminId;
+      allow create, delete: if false; // Only manual creation/deletion in Firebase Console
+    }
+    
+    // Blocked Emails collection - super admin can read/write
+    match /blocked_emails/{email} {
+      allow read: if isSuperAdmin();
+      allow write: if isSuperAdmin();
+    }
+    
+    // Drivers collection
+    match /drivers/{driverId} {
+      // Super admin can read/write/list all drivers (including collection queries)
+      allow read, write, list: if isSuperAdmin();
+      
+      // Drivers can read/write their own profile (for login check and profile management)
+      allow read: if isAuthenticated() && request.auth.uid == driverId;
+      allow create: if isAuthenticated() && request.auth.uid == driverId &&
+                     (!exists(/databases/$(database)/documents/blocked_emails/$(request.resource.data.email)));
+      // Allow users to update their own profile - ensure they're authenticated and own the document
+      allow update: if isAuthenticated() && request.auth.uid == driverId;
+      allow delete: if isAuthenticated() && request.auth.uid == driverId;
+    }
+    
+    // Organizations collection
+    match /organizations/{orgId} {
+      // Super admin can read/write/list all organizations (including collection queries)
+      allow read, write, list: if isSuperAdmin();
+      
+      // Organizations can read their own document (for login check) and any organization (for browsing)
+      allow read: if isAuthenticated();
+      // Organizations can write their own profile
+      allow create: if isAuthenticated() && request.auth.uid == orgId &&
+                     (!exists(/databases/$(database)/documents/blocked_emails/$(request.resource.data.email)));
+      // Allow organizations to update their own profile - ensure they're authenticated and own the document
+      allow update: if isAuthenticated() && request.auth.uid == orgId;
+      allow delete: if isAuthenticated() && request.auth.uid == orgId;
+    }
+    
+    // Parking areas (subcollection of organizations) - SINGULAR: parking_area
+    match /organizations/{orgId}/parking_area/{areaId} {
+      allow read: if isAuthenticated();
+      // Allow org owners and super admins to create/update/delete
+      allow create, update, delete: if isOwner(orgId) || isSuperAdmin();
+      // Allow authenticated users (drivers) to update area stats when booking
+      // Allow updates that include reserved_slots or free_slots fields
+      allow update: if isAuthenticated();
+    }
+    
+    // Slots (subcollection of parking areas) - SINGULAR: parking_area
+    match /organizations/{orgId}/parking_area/{areaId}/slots/{slotId} {
+      allow read: if isAuthenticated();
+      // Allow org owners and super admins to create/update/delete
+      allow create, update, delete: if isOwner(orgId) || isSuperAdmin();
+      // Allow authenticated users (drivers) to update slot status when booking
+      // Only allow if changing status to 'reserved' and slot was previously 'free'
+      // Check if status field exists and equals 'free', or if it doesn't exist (new slot)
+      allow update: if isAuthenticated() && 
+                     request.resource.data.status == 'reserved' &&
+                     (!('status' in resource.data) || resource.data.status == 'free') &&
+                     request.resource.data.reserved_by == request.auth.uid;
+    }
+    
+    // Search history - users can manage their own search history
+    match /search_history/{searchId} {
+      allow read, write: if isAuthenticated() && 
+        resource.data.user_id == request.auth.uid;
+      allow create: if isAuthenticated() && 
+        request.resource.data.user_id == request.auth.uid;
+      // Super admin can read all
+      allow read: if isSuperAdmin();
+    }
+    
+    // Reservation history - users can manage their own reservations
+    match /reservation_history/{reservationId} {
+      allow read, write: if isAuthenticated() && 
+        resource.data.user_id == request.auth.uid;
+      allow create: if isAuthenticated() && 
+        request.resource.data.user_id == request.auth.uid;
+      // Super admin can read all
+      allow read: if isSuperAdmin();
+    }
+    
+    // Reservations collection (alternative name)
+    match /reservations/{reservationId} {
+      // Allow users to read their own reservations
+      allow read: if isAuthenticated() && 
+        (resource.data.user_id == request.auth.uid || isSuperAdmin());
+      // Allow organizations to read reservations for their organization
+      allow read: if isAuthenticated() && 
+        resource.data.org_id == request.auth.uid;
+      // Allow users to create their own reservations
+      allow create: if isAuthenticated() && 
+        request.resource.data.user_id == request.auth.uid;
+      // Allow users to update their own reservations (for cancellation)
+      allow update: if isAuthenticated() && 
+        (resource.data.user_id == request.auth.uid || isSuperAdmin());
+      // Allow organizations to update reservations for their organization (for cancellation)
+      allow update: if isAuthenticated() && 
+        resource.data.org_id == request.auth.uid;
+      // Super admin can read all
+      allow read: if isSuperAdmin();
+    }
+    
+    // System stats collection - allow authenticated users to update reservation count
+    match /system_stats/{statId} {
+      allow read: if isAuthenticated();
+      // Allow authenticated users to update/create reservation stats when booking
+      // batch.set() with merge uses write operation, so we need to allow both set and update
+      allow write: if (isAuthenticated() && statId == 'reservations') || isSuperAdmin();
+    }
+    
+    // Parking Payments collection - for walk-in customer payments
+    match /parking_payments/{paymentId} {
+      // Allow organizations to read ONLY their own parking payments (where org_id matches their UID)
+      allow read: if isAuthenticated() && 
+        resource.data.org_id == request.auth.uid;
+      // Allow users (drivers) to read their own parking payments
+      allow read: if isAuthenticated() && 
+        resource.data.user_id == request.auth.uid;
+      // Allow super admin to read all
+      allow read: if isSuperAdmin();
+      // Allow authenticated users to create parking payments
+      allow create: if isAuthenticated() && 
+        request.resource.data.user_id == request.auth.uid &&
+        request.resource.data.org_id != null; // Ensure org_id is set
+      // Super admin can write all
+      allow write: if isSuperAdmin();
+    }
+    
+    // Default: deny all other access
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
